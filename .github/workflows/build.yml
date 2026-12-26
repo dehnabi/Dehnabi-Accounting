@@ -20,7 +20,7 @@ jobs:
       - name: Extract project ZIP
         shell: pwsh
         run: |
-          $zip = Join-Path $env:GITHUB_WORKSPACE "Dehnabi_Stage8_WindowsBuild_Package.zip"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "Dehnabi_Stage8_Fixed.zip"
           if (!(Test-Path $zip)) { throw "Project ZIP not found" }
           Expand-Archive -Path $zip -DestinationPath "$env:GITHUB_WORKSPACE\source" -Force
 
