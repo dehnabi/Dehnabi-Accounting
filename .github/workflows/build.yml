@@ -59,7 +59,7 @@ jobs:
           WizardStyle=modern
           Compression=lzma2
           [Languages]
-          Name: "persian"; MessagesFile: "compiler:Languages\Persian.isl"
+          Name: "farsi"; MessagesFile: "Farsi.isl"
           [Files]
           Source: "..\package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
           [Icons]
@@ -68,7 +68,7 @@ jobs:
           [Run]
           Filename: "{app}\Dehnabi.exe"; Flags: postinstall nowait skipifsilent
           '@ | Set-Content "$installer/Dehnabi.iss" -Encoding UTF8
-
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/peymanr34/inno-setup-translations/main/v6.5.0/Farsi.isl" -OutFile "$installer/Farsi.isl"
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
