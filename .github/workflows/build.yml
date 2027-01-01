@@ -21,64 +21,117 @@ jobs:
         shell: pwsh
         run: |
           $zip = Join-Path $env:GITHUB_WORKSPACE "Dehnabi_Stage8_Fixed.zip"
-          if (!(Test-Path $zip)) { throw "Project ZIP not found" }
+          if (!(Test-Path $zip)) {
+            throw "Project ZIP not found: $zip"
+          }
+
           Expand-Archive -Path $zip -DestinationPath "$env:GITHUB_WORKSPACE\source" -Force
 
       - name: Build Dehnabi
         shell: pwsh
         run: |
           $project = Get-ChildItem "$env:GITHUB_WORKSPACE\source" -Filter "Dehnabi.csproj" -Recurse | Select-Object -First 1
-          if (!$project) { throw "Dehnabi.csproj not found" }
+
+          if (!$project) {
+            throw "Dehnabi.csproj not found"
+          }
+
           msbuild $project.FullName /restore /p:Configuration=Release
-          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Build failed"
+          }
+
       - name: Prepare installer files
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE/source" -Filter "Dehnabi.exe" -Recurse | Select-Object -First 1
-          if (!$exe) { throw "Dehnabi.exe not found" }
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE\source" -Filter "Dehnabi.exe" -Recurse | Select-Object -First 1
 
-          $package = "$env:GITHUB_WORKSPACE/package"
+          if (!$exe) {
+            throw "Dehnabi.exe not found"
+          }
+
+          $package = "$env:GITHUB_WORKSPACE\package"
           New-Item -ItemType Directory -Force $package | Out-Null
+
           Get-ChildItem $exe.Directory.FullName | Copy-Item -Destination $package -Recurse -Force
 
-          $installer = "$env:GITHUB_WORKSPACE/installer"
+          $installer = "$env:GITHUB_WORKSPACE\installer"
           New-Item -ItemType Directory -Force $installer | Out-Null
+
+          $langDir = "C:\Program Files (x86)\Inno Setup 6\Languages"
+
+          if (!(Test-Path $langDir)) {
+            throw "Inno Setup Languages directory not found"
+          }
+
+          Invoke-WebRequest `
+            -Uri "https://raw.githubusercontent.com/peymanr34/inno-setup-translations/main/v6.5.0/Farsi.isl" `
+            -OutFile "$installer\Farsi.isl"
+
+          Copy-Item "$installer\Farsi.isl" "$langDir\Farsi.isl" -Force
 
           @'
           #define MyAppName "حسابداری ده‌نبی"
           #define MyAppVersion "1.0.0"
+
           [Setup]
           AppId={{8F9F4B13-5A61-4B37-9D8D-6B4E6F2A9D31}
           AppName={#MyAppName}
           AppVersion={#MyAppVersion}
+          AppPublisher=ده‌نبی
           DefaultDirName={autopf}\Dehnabi
           DefaultGroupName={#MyAppName}
           OutputDir=..\installer-output
           OutputBaseFilename=Dehnabi-Setup
+          UninstallDisplayIcon={app}\Dehnabi.exe
           PrivilegesRequired=admin
           WizardStyle=modern
           Compression=lzma2
+          SolidCompression=yes
+
           [Languages]
-          Name: "farsi"; MessagesFile: "Farsi.isl"
+          Name: "farsi"; MessagesFile: "compiler:Languages\Farsi.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "ایجاد میانبر روی دسکتاپ"; GroupDescription: "میانبرهای برنامه:"; Flags: checkedonce
+
           [Files]
           Source: "..\package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
           [Icons]
-          Name: "{group}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"
-          Name: "{autodesktop}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"
+          Name: "{group}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"; WorkingDir: "{app}"
+          Name: "{autodesktop}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
           [Run]
-          Filename: "{app}\Dehnabi.exe"; Flags: postinstall nowait skipifsilent
-          '@ | Set-Content "$installer/Dehnabi.iss" -Encoding UTF8
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/peymanr34/inno-setup-translations/main/v6.5.0/Farsi.isl" -OutFile "$installer/Farsi.isl"
+          Filename: "{app}\Dehnabi.exe"; Description: "اجرای حسابداری ده‌نبی"; Flags: postinstall nowait skipifsilent
+          '@ | Set-Content "$installer\Dehnabi.iss" -Encoding UTF8
+
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup -y --no-progress
+        run: |
+          choco install innosetup -y --no-progress
 
       - name: Build Windows Installer
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          & $iscc "$env:GITHUB_WORKSPACE/installer/Dehnabi.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+          if (!(Test-Path $iscc)) {
+            throw "Inno Setup compiler not found"
+          }
+
+          & $iscc "$env:GITHUB_WORKSPACE\installer\Dehnabi.iss"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Installer build failed"
+          }
+
+          $setup = "$env:GITHUB_WORKSPACE\installer-output\Dehnabi-Setup.exe"
+
+          if (!(Test-Path $setup)) {
+            throw "Setup EXE was not created"
+          }
 
       - name: Upload Installer
         uses: actions/upload-artifact@v4
@@ -86,9 +139,10 @@ Invoke-WebRequest -Uri "https://raw.githubusercontent.com/peymanr34/inno-setup-t
           name: Dehnabi-Windows-Installer
           path: installer-output/Dehnabi-Setup.exe
           if-no-files-found: error
+
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: Dehnabi-Windows-EXE
-          path: source/**/bin/Release/net48/
+          path: package/
           if-no-files-found: error
