@@ -31,7 +31,61 @@ jobs:
           if (!$project) { throw "Dehnabi.csproj not found" }
           msbuild $project.FullName /restore /p:Configuration=Release
           if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+      - name: Prepare installer files
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE/source" -Filter "Dehnabi.exe" -Recurse | Select-Object -First 1
+          if (!$exe) { throw "Dehnabi.exe not found" }
 
+          $package = "$env:GITHUB_WORKSPACE/package"
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Get-ChildItem $exe.Directory.FullName | Copy-Item -Destination $package -Recurse -Force
+
+          $installer = "$env:GITHUB_WORKSPACE/installer"
+          New-Item -ItemType Directory -Force $installer | Out-Null
+
+          @'
+          #define MyAppName "حسابداری ده‌نبی"
+          #define MyAppVersion "1.0.0"
+          [Setup]
+          AppId={{8F9F4B13-5A61-4B37-9D8D-6B4E6F2A9D31}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          DefaultDirName={autopf}\Dehnabi
+          DefaultGroupName={#MyAppName}
+          OutputDir=..\installer-output
+          OutputBaseFilename=Dehnabi-Setup
+          PrivilegesRequired=admin
+          WizardStyle=modern
+          Compression=lzma2
+          [Languages]
+          Name: "persian"; MessagesFile: "compiler:Languages\Persian.isl"
+          [Files]
+          Source: "..\package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"
+          Name: "{autodesktop}\حسابداری ده‌نبی"; Filename: "{app}\Dehnabi.exe"
+          [Run]
+          Filename: "{app}\Dehnabi.exe"; Flags: postinstall nowait skipifsilent
+          '@ | Set-Content "$installer/Dehnabi.iss" -Encoding UTF8
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Windows Installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "$env:GITHUB_WORKSPACE/installer/Dehnabi.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+      - name: Upload Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dehnabi-Windows-Installer
+          path: installer-output/Dehnabi-Setup.exe
+          if-no-files-found: error
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
